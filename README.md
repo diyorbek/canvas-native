@@ -23,6 +23,8 @@ Then drop the `jsr:` prefix from imports throughout the examples below — e.g. 
 
 ![demo](demos/demo.gif)
 
+https://github.com/user-attachments/assets/d4ee4256-6aff-4933-9c82-ba2221c97f11
+
 ## Quick Start
 
 ### Single-file API (recommended)

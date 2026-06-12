@@ -27,6 +27,9 @@ export function requestAnimationFrame(cb: RafCallback): void {
   nextRafQueue.push(cb);
 }
 
+// Synchronous Atomics.wait, not Atomics.waitAsync. See
+// .claude/decisions/004-sync-atomics-wait.md — waitAsync hangs on Bun and
+// needs a postMessage("ping") workaround on Deno. Don't switch back.
 function rafLoop(): void {
   while (true) {
     const lastCounter = Atomics.load(counterView, 0);

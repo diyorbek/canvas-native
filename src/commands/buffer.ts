@@ -21,6 +21,9 @@ export class DrawCommandBuffer {
     }
   }
 
+  // Grow on demand instead of auto-flushing when full. See
+  // .claude/decisions/006-growable-command-buffer.md — auto-flushing splits
+  // a path across nvgBeginFrame boundaries and silently corrupts rendering.
   private static writeNumber(value: number): void {
     if (this.cmdHead >= this.cmdBuffer.length) {
       const grown = new Float32Array(this.cmdBuffer.length * 2);

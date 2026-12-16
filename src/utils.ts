@@ -28,19 +28,116 @@ export function parseColorString(str: string): RGBAColor {
   }
 
   if (str.at(-1) === ')') {
-    const [r, g, b, a] = str
-      .replace(/rgba?\(/, '')
-      .split(',')
-      .map((part) => parseFloat(part));
-
-    return [r, g, b, Math.floor(a * 255) || 255];
+    return parseColorFunction(str) ?? [0, 0, 0, 255];
   }
 
-  if (str in NAMED_COLORS_MAP) {
+  if (Object.hasOwn(NAMED_COLORS_MAP, str)) {
     return NAMED_COLORS_MAP[str];
   }
 
   return [0, 0, 0, 255];
+}
+
+type ColorComponent = { value: number; unit: string };
+
+const COLOR_COMPONENT_REGEX =
+  /^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)(%|deg|grad|rad|turn)?$/;
+
+function parseColorComponent(token: string): ColorComponent | null {
+  if (token === 'none') return { value: 0, unit: '' };
+
+  const match = token.match(COLOR_COMPONENT_REGEX);
+  if (!match) return null;
+
+  return { value: parseFloat(match[1]), unit: match[2] ?? '' };
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(Math.max(value, min), max);
+}
+
+function toFraction(
+  { value, unit }: ColorComponent,
+  numberRange: number,
+): number | null {
+  if (unit === '%') return clamp(value / 100, 0, 1);
+  if (unit === '') return clamp(value / numberRange, 0, 1);
+  return null;
+}
+
+function toDegrees({ value, unit }: ColorComponent): number | null {
+  switch (unit) {
+    case '':
+    case 'deg':
+      return value;
+    case 'grad':
+      return value * 0.9;
+    case 'rad':
+      return (value * 180) / Math.PI;
+    case 'turn':
+      return value * 360;
+    default:
+      return null;
+  }
+}
+
+function hslToRgb(
+  hue: number,
+  saturation: number,
+  lightness: number,
+): [r: number, g: number, b: number] {
+  const h = ((hue % 360) + 360) % 360;
+  const a = saturation * Math.min(lightness, 1 - lightness);
+  const channel = (n: number) => {
+    const k = (n + h / 30) % 12;
+    return lightness - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+  };
+
+  return [channel(0), channel(8), channel(4)];
+}
+
+function parseColorFunction(str: string): RGBAColor | null {
+  const match = str.match(/^(rgb|hsl)a?\(([^()]*)\)$/);
+  if (!match) return null;
+
+  const [, model, body] = match;
+  const [channelsPart, alphaPart, ...extra] = body.split('/');
+  if (extra.length > 0) return null;
+
+  const tokens = channelsPart.trim().split(/\s*,\s*|\s+/);
+  if (alphaPart !== undefined) tokens.push(alphaPart.trim());
+  if (tokens.length !== 3 && tokens.length !== 4) return null;
+
+  const components: ColorComponent[] = [];
+  for (const token of tokens) {
+    const component = parseColorComponent(token);
+    if (!component) return null;
+    components.push(component);
+  }
+
+  const alpha = components.length === 4 ? toFraction(components[3], 1) : 1;
+  if (alpha === null) return null;
+
+  let rgb: (number | null)[];
+  if (model === 'rgb') {
+    rgb = components.slice(0, 3).map((c) => toFraction(c, 255));
+  } else {
+    const hue = toDegrees(components[0]);
+    const saturation = toFraction(components[1], 100);
+    const lightness = toFraction(components[2], 100);
+    if (hue === null || saturation === null || lightness === null) return null;
+    rgb = hslToRgb(hue, saturation, lightness);
+  }
+
+  const [r, g, b] = rgb;
+  if (r === null || g === null || b === null) return null;
+
+  return [
+    Math.round(r * 255),
+    Math.round(g * 255),
+    Math.round(b * 255),
+    Math.round(alpha * 255),
+  ];
 }
 
 export function imageBufferFromDataUrl(data: string) {
